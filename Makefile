@@ -16,11 +16,9 @@ clean:
 fmt:
 	gofmt -w **/*.go
 
-# TODO Enable -race after we resolve data race in parquet-go
-# ref. https://github.com/xitongsys/parquet-go/issues/256
 .PHONY: test
 test:
-	go test -cover -coverprofile=cover.out ./...
+	go test -race -cover -coverprofile=cover.out ./...
 
 .PHONY: it
 it: build
