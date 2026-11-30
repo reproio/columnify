@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/apache/arrow/go/arrow"
+	"github.com/apache/arrow-go/v18/arrow"
 )
 
 func TestNewArrowSchemaFromBigquerySchema(t *testing.T) {
@@ -64,12 +64,12 @@ func TestNewArrowSchemaFromBigquerySchema(t *testing.T) {
 					},
 					{
 						Name:     "int",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
 						Name:     "long",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
@@ -189,12 +189,12 @@ func TestNewArrowSchemaFromBigquerySchema(t *testing.T) {
 					},
 					{
 						Name:     "int",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
 						Name:     "long",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
@@ -228,12 +228,12 @@ func TestNewArrowSchemaFromBigquerySchema(t *testing.T) {
 								},
 								{
 									Name:     "int",
-									Type:     arrow.PrimitiveTypes.Uint64,
+									Type:     arrow.PrimitiveTypes.Int64,
 									Nullable: false,
 								},
 								{
 									Name:     "long",
-									Type:     arrow.PrimitiveTypes.Uint64,
+									Type:     arrow.PrimitiveTypes.Int64,
 									Nullable: false,
 								},
 								{
@@ -357,12 +357,12 @@ func TestNewArrowSchemaFromBigquerySchema(t *testing.T) {
 					},
 					{
 						Name:     "int",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
 						Name:     "long",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
@@ -387,7 +387,7 @@ func TestNewArrowSchemaFromBigquerySchema(t *testing.T) {
 					},
 					{
 						Name: "array",
-						Type: arrow.ListOf(
+						Type: arrow.ListOfNonNullable(
 							arrow.StructOf(
 								[]arrow.Field{
 									{
@@ -397,12 +397,12 @@ func TestNewArrowSchemaFromBigquerySchema(t *testing.T) {
 									},
 									{
 										Name:     "int",
-										Type:     arrow.PrimitiveTypes.Uint64,
+										Type:     arrow.PrimitiveTypes.Int64,
 										Nullable: false,
 									},
 									{
 										Name:     "long",
-										Type:     arrow.PrimitiveTypes.Uint64,
+										Type:     arrow.PrimitiveTypes.Int64,
 										Nullable: false,
 									},
 									{
@@ -428,7 +428,7 @@ func TestNewArrowSchemaFromBigquerySchema(t *testing.T) {
 								}...,
 							),
 						),
-						Nullable: true,
+						Nullable: false,
 					},
 				}, nil,
 			),

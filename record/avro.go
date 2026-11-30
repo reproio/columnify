@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/apache/arrow/go/arrow"
+	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/linkedin/goavro/v2"
 	"github.com/reproio/columnify/schema"
 )
@@ -98,9 +98,9 @@ func convertAvroLogicalValue(v interface{}, t arrow.DataType) interface{} {
 				days--
 			}
 			return int32(days)
-		case arrow.FixedWidthTypes.Timestamp_ms:
+		case schema.TimestampMillis:
 			return vv.UnixMilli()
-		case arrow.FixedWidthTypes.Timestamp_us:
+		case schema.TimestampMicros:
 			return vv.UnixMicro()
 		}
 	case time.Duration:

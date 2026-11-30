@@ -4,20 +4,20 @@ import (
 	"fmt"
 
 	"cloud.google.com/go/bigquery"
-	"github.com/apache/arrow/go/arrow"
+	"github.com/apache/arrow-go/v18/arrow"
 )
 
 var (
 	bqPrimitivesToArrow = map[bigquery.FieldType]arrow.DataType{
 		bigquery.BooleanFieldType:   arrow.FixedWidthTypes.Boolean,
-		bigquery.IntegerFieldType:   arrow.PrimitiveTypes.Uint64,
+		bigquery.IntegerFieldType:   arrow.PrimitiveTypes.Int64,
 		bigquery.FloatFieldType:     arrow.PrimitiveTypes.Float64,
-		bigquery.NumericFieldType:   arrow.PrimitiveTypes.Uint64,
+		bigquery.NumericFieldType:   arrow.PrimitiveTypes.Int64,
 		bigquery.StringFieldType:    arrow.BinaryTypes.String,
 		bigquery.BytesFieldType:     arrow.BinaryTypes.Binary,
 		bigquery.DateFieldType:      arrow.FixedWidthTypes.Date32,
 		bigquery.TimeFieldType:      arrow.FixedWidthTypes.Time64us,
-		bigquery.TimestampFieldType: arrow.FixedWidthTypes.Timestamp_us,
+		bigquery.TimestampFieldType: TimestampMicros,
 		// bigquery.DateTimeFieldType: Unsupported
 	}
 )
@@ -70,13 +70,15 @@ func bqFieldToArrowField(f *bigquery.FieldSchema) (*arrow.Field, error) {
 	return nil, fmt.Errorf("unsupported field %v: %w", f, ErrUnconvertibleSchema)
 }
 
+// bqModeToNullable returns whether the field can be null.
+// REPEATED fields are not nullable, because BigQuery represents a missing repeated field as an empty array.
 func bqModeToNullable(f *bigquery.FieldSchema) bool {
-	return !f.Required
+	return !f.Required && !f.Repeated
 }
 
 func bqModeToList(f *bigquery.FieldSchema, t arrow.DataType) arrow.DataType {
 	if f.Repeated {
-		return arrow.ListOf(t)
+		return arrow.ListOfNonNullable(t)
 	} else {
 		return t
 	}

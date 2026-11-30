@@ -7,7 +7,7 @@ import (
 
 	"github.com/reproio/columnify/avro"
 
-	"github.com/apache/arrow/go/arrow"
+	"github.com/apache/arrow-go/v18/arrow"
 )
 
 func TestNewArrowSchemaFromAvroSchema(t *testing.T) {
@@ -42,12 +42,12 @@ func TestNewArrowSchemaFromAvroSchema(t *testing.T) {
 					},
 					{
 						Name:     "int",
-						Type:     arrow.PrimitiveTypes.Uint32,
+						Type:     arrow.PrimitiveTypes.Int32,
 						Nullable: false,
 					},
 					{
 						Name:     "long",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
@@ -114,12 +114,12 @@ func TestNewArrowSchemaFromAvroSchema(t *testing.T) {
 					},
 					{
 						Name:     "int",
-						Type:     arrow.PrimitiveTypes.Uint32,
+						Type:     arrow.PrimitiveTypes.Int32,
 						Nullable: false,
 					},
 					{
 						Name:     "long",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
@@ -153,12 +153,12 @@ func TestNewArrowSchemaFromAvroSchema(t *testing.T) {
 								},
 								{
 									Name:     "int",
-									Type:     arrow.PrimitiveTypes.Uint32,
+									Type:     arrow.PrimitiveTypes.Int32,
 									Nullable: false,
 								},
 								{
 									Name:     "long",
-									Type:     arrow.PrimitiveTypes.Uint64,
+									Type:     arrow.PrimitiveTypes.Int64,
 									Nullable: false,
 								},
 								{
@@ -264,12 +264,12 @@ func TestNewArrowSchemaFromAvroSchema(t *testing.T) {
 					},
 					{
 						Name:     "int",
-						Type:     arrow.PrimitiveTypes.Uint32,
+						Type:     arrow.PrimitiveTypes.Int32,
 						Nullable: false,
 					},
 					{
 						Name:     "long",
-						Type:     arrow.PrimitiveTypes.Uint64,
+						Type:     arrow.PrimitiveTypes.Int64,
 						Nullable: false,
 					},
 					{
@@ -294,7 +294,7 @@ func TestNewArrowSchemaFromAvroSchema(t *testing.T) {
 					},
 					{
 						Name: "array",
-						Type: arrow.ListOf(
+						Type: arrow.ListOfNonNullable(
 							arrow.StructOf(
 								[]arrow.Field{
 									{
@@ -304,12 +304,12 @@ func TestNewArrowSchemaFromAvroSchema(t *testing.T) {
 									},
 									{
 										Name:     "int",
-										Type:     arrow.PrimitiveTypes.Uint32,
+										Type:     arrow.PrimitiveTypes.Int32,
 										Nullable: false,
 									},
 									{
 										Name:     "long",
-										Type:     arrow.PrimitiveTypes.Uint64,
+										Type:     arrow.PrimitiveTypes.Int64,
 										Nullable: false,
 									},
 									{
@@ -463,12 +463,12 @@ func TestNewArrowSchemaFromAvroSchema(t *testing.T) {
 					},
 					{
 						Name:     "timestamp-millis",
-						Type:     arrow.FixedWidthTypes.Timestamp_ms,
+						Type:     TimestampMillis,
 						Nullable: false,
 					},
 					{
 						Name:     "timestamp-micros",
-						Type:     arrow.FixedWidthTypes.Timestamp_us,
+						Type:     TimestampMicros,
 						Nullable: false,
 					},
 				}, nil,

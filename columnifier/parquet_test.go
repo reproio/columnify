@@ -2,63 +2,64 @@ package columnifier
 
 import (
 	"bytes"
-	"encoding/json"
+	"context"
+	"errors"
 	"os"
+	"reflect"
+	"strings"
 	"testing"
 
-	"github.com/xitongsys/parquet-go-source/local"
-	"github.com/xitongsys/parquet-go/reader"
+	"github.com/apache/arrow-go/v18/arrow/array"
+	"github.com/apache/arrow-go/v18/arrow/memory"
+	"github.com/apache/arrow-go/v18/parquet/compress"
+	"github.com/apache/arrow-go/v18/parquet/file"
+	"github.com/apache/arrow-go/v18/parquet/pqarrow"
 
 	"github.com/reproio/columnify/record"
 	"github.com/reproio/columnify/schema"
-	"github.com/xitongsys/parquet-go/parquet"
 )
 
 var defaultConfig = Config{
 	Parquet: Parquet{
 		PageSize:         8 * 1024,
 		RowGroupSize:     128 * 1024 * 1024,
-		CompressionCodec: parquet.CompressionCodec_SNAPPY,
+		CompressionCodec: compress.Codecs.Snappy,
 	},
 }
 
+// readParquetAsJSON reads a parquet file and returns its rows as JSON lines.
+func readParquetAsJSON(t *testing.T, path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	tbl, err := pqarrow.ReadTable(context.Background(), f, nil, pqarrow.ArrowReadProperties{}, memory.DefaultAllocator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tbl.Release()
+
+	tr := array.NewTableReader(tbl, -1)
+	defer tr.Release()
+
+	var b bytes.Buffer
+	for tr.Next() {
+		if err := array.RecordToJSON(tr.RecordBatch(), &b); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return b.String()
+}
+
 func assertWrittenParquet(t *testing.T, expectedPath, actualPath string) {
-	actualFileReader, err := local.NewLocalFileReader(actualPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actualParquetReader, err := reader.NewParquetReader(actualFileReader, nil, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actualRows, err := actualParquetReader.ReadByNumber(int(actualParquetReader.GetNumRows()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	actualJson, err := json.Marshal(actualRows)
-	if err != nil {
-		t.Fatal(err)
-	}
+	expected := readParquetAsJSON(t, expectedPath)
+	actual := readParquetAsJSON(t, actualPath)
 
-	expectedFileReader, err := local.NewLocalFileReader(expectedPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expectedParquetReader, err := reader.NewParquetReader(expectedFileReader, nil, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expectedRows, err := expectedParquetReader.ReadByNumber(int(expectedParquetReader.GetNumRows()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	expectedJson, err := json.Marshal(expectedRows)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if !bytes.Equal(actualJson, expectedJson) {
-		t.Errorf("expected %v, but actual %v", string(expectedJson), string(actualJson))
+	if actual != expected {
+		t.Errorf("%s: expected %v, but actual %v", expectedPath, expected, actual)
 	}
 }
 
@@ -463,6 +464,94 @@ func TestWriteClose(t *testing.T) {
 
 		// Check written file
 		assertWrittenParquet(t, c.expected, out.Name())
+	}
+}
+
+func TestWriteClose_RowGroupSize(t *testing.T) {
+	cases := []struct {
+		rowGroupSize int64
+		inputs       []string
+		expected     []int64
+	}{
+		// all rows in a row group
+		{
+			rowGroupSize: 128 * 1024 * 1024,
+			inputs:       []string{"testdata/record/primitives.jsonl", "testdata/record/primitives.jsonl"},
+			expected:     []int64{4},
+		},
+		// a row group per write; no empty row group at the end
+		{
+			rowGroupSize: 1,
+			inputs:       []string{"testdata/record/primitives.jsonl", "testdata/record/primitives.jsonl"},
+			expected:     []int64{2, 2},
+		},
+	}
+
+	for _, c := range cases {
+		out, err := os.CreateTemp("", "out.parquet")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = os.Remove(out.Name())
+		})
+
+		config := defaultConfig
+		config.Parquet.RowGroupSize = c.rowGroupSize
+		columnifier, err := NewParquetColumnifier(schema.SchemaTypeAvro, "testdata/schema/primitives.avsc", record.RecordTypeJsonl, out.Name(), config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := columnifier.WriteFromFiles(c.inputs); err != nil {
+			t.Fatal(err)
+		}
+		if err := columnifier.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		r, err := file.OpenParquetFile(out.Name(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		actual := make([]int64, 0, r.NumRowGroups())
+		for i := 0; i < r.NumRowGroups(); i++ {
+			actual = append(actual, r.RowGroup(i).NumRows())
+		}
+		_ = r.Close()
+
+		if !reflect.DeepEqual(actual, c.expected) {
+			t.Errorf("row group size %d: expected %v, but actual %v", c.rowGroupSize, c.expected, actual)
+		}
+	}
+}
+
+func TestWriteFromReader_AfterFailure(t *testing.T) {
+	out, err := os.CreateTemp("", "out.parquet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.Remove(out.Name())
+	})
+
+	columnifier, err := NewParquetColumnifier(schema.SchemaTypeAvro, "testdata/schema/primitives.avsc", record.RecordTypeJsonl, out.Name(), defaultConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The string field fails after the preceding fields are appended
+	invalid := `{"boolean": true, "int": 1, "long": 1, "float": 1, "double": 1, "bytes": "b", "string": {"a": 1}}` + "\n"
+	if _, err := columnifier.WriteFromReader(strings.NewReader(invalid)); err == nil {
+		t.Errorf("expected error occurs, but actual it's nil")
+	}
+
+	valid := `{"boolean": true, "int": 1, "long": 1, "float": 1, "double": 1, "bytes": "b", "string": "s"}` + "\n"
+	if _, err := columnifier.WriteFromReader(strings.NewReader(valid)); !errors.Is(err, ErrFailedColumnifier) {
+		t.Errorf("expected %v, but actual %v", ErrFailedColumnifier, err)
+	}
+
+	if err := columnifier.Close(); err != nil {
+		t.Errorf("expected success, but actual %v", err)
 	}
 }
 

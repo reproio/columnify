@@ -106,12 +106,13 @@ Currently it has some limitations from schema/record types.
 - Some logical types like Decimal are unsupported.
 - If using `-recordType = avro`, it doesn't support a nested record has only 1 sub field.
 - If using `-recordType = avro`, it converts bytes fields to base64 encoded value implicitly.
+- `LZO` and `LZ4` compression codecs are unsupported.
 
 ## Development
 
 `Columnifier` reads input file(s), converts format based on given parameter, finally writes output files.
-Format conversion is separated by schema / record. The `schema` conversion accepts input schema, then converts it to targer's via Arrow's schema. The `record` conversion is similar to schema's but intermediate is simply `map[string]interface{}`, because Arrow record isn't available as an intermediate.
-`columnify` basically depends on existing modules but it contains additional modules like `avro`, `parquet` to fill insufficient features.
+Format conversion is separated by schema / record. The `schema` conversion accepts input schema, then converts it to targer's via Arrow's schema. The `record` conversion decodes input records to `map[string]interface{}`, then appends them to Arrow records, which are written by Arrow's Parquet writer.
+`columnify` basically depends on existing modules but it contains additional modules like `avro` to fill insufficient features.
 
 ## Release
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apache/arrow/go/arrow"
+	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/linkedin/goavro/v2"
 	"github.com/reproio/columnify/schema"
 )
@@ -241,7 +241,7 @@ func TestConvertAvroLogicalValue(t *testing.T) {
 		{time.Date(1970, 1, 2, 12, 0, 0, 0, time.UTC), arrow.FixedWidthTypes.Date32, int32(1)},
 		{time.Date(1969, 12, 31, 12, 0, 0, 0, time.UTC), arrow.FixedWidthTypes.Date32, int32(-1)},
 		{time.Date(1969, 12, 31, 0, 0, 0, 0, time.UTC), arrow.FixedWidthTypes.Date32, int32(-1)},
-		{time.UnixMilli(1600000000123), arrow.FixedWidthTypes.Timestamp_us, int64(1600000000123000)},
+		{time.UnixMilli(1600000000123), schema.TimestampMicros, int64(1600000000123000)},
 		{1500 * time.Millisecond, arrow.FixedWidthTypes.Time32ms, int32(1500)},
 		{"not a time", arrow.FixedWidthTypes.Date32, "not a time"},
 	}

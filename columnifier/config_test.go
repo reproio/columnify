@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/xitongsys/parquet-go/parquet"
+	"github.com/apache/arrow-go/v18/parquet/compress"
 )
 
 func TestNewConfig(t *testing.T) {
@@ -23,10 +23,19 @@ func TestNewConfig(t *testing.T) {
 				Parquet: Parquet{
 					PageSize:         8 * 1024,
 					RowGroupSize:     128 * 1024 * 1024,
-					CompressionCodec: parquet.CompressionCodec_SNAPPY,
+					CompressionCodec: compress.Codecs.Snappy,
 				},
 			},
 			isErr: false,
+		},
+
+		// LZO is a valid parquet codec name, but arrow-go cannot write it
+		{
+			parquetPageSize:         8 * 1024,
+			parquetRowGroupSize:     128 * 1024 * 1024,
+			parquetCompressionCodec: "LZO",
+			expected:                nil,
+			isErr:                   true,
 		},
 
 		{

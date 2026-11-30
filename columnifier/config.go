@@ -1,7 +1,7 @@
 package columnifier
 
 import (
-	"github.com/xitongsys/parquet-go/parquet"
+	"github.com/apache/arrow-go/v18/parquet/compress"
 )
 
 type Config struct {
@@ -11,12 +11,16 @@ type Config struct {
 type Parquet struct {
 	PageSize         int64
 	RowGroupSize     int64
-	CompressionCodec parquet.CompressionCodec
+	CompressionCodec compress.Compression
 }
 
 func NewConfig(parquetPageSize, parquetRowGroupSize int64, parquetCompressionCodec string) (*Config, error) {
-	cc, err := parquet.CompressionCodecFromString(parquetCompressionCodec)
-	if err != nil {
+	var cc compress.Compression
+	if err := cc.UnmarshalText([]byte(parquetCompressionCodec)); err != nil {
+		return nil, err
+	}
+	// Reject codecs which arrow-go knows but cannot write, e.g. LZO
+	if _, err := compress.GetCodec(cc); err != nil {
 		return nil, err
 	}
 

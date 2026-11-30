@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/apache/arrow/go/arrow"
+	"github.com/apache/arrow-go/v18/arrow"
 )
 
 const (
@@ -16,6 +16,13 @@ var (
 	ErrUnsupportedSchema   = errors.New("unsupported schema")
 	ErrInvalidSchema       = errors.New("invalid schema")
 	ErrUnconvertibleSchema = errors.New("input schema is unable to convert")
+)
+
+var (
+	// TimestampMillis and TimestampMicros are timestamp types without time zone.
+	// They are written to parquet as TIMESTAMP with isAdjustedToUTC=false and the TIMESTAMP_MILLIS/MICROS converted type.
+	TimestampMillis arrow.DataType = &arrow.TimestampType{Unit: arrow.Millisecond}
+	TimestampMicros arrow.DataType = &arrow.TimestampType{Unit: arrow.Microsecond}
 )
 
 type IntermediateSchema struct {

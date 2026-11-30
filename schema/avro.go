@@ -4,15 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/apache/arrow/go/arrow"
+	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/reproio/columnify/avro"
 )
 
 var (
 	avroPrimitivesToArrow = map[avro.PrimitiveType]arrow.DataType{
 		avro.AvroPrimitiveType_Boolean: arrow.FixedWidthTypes.Boolean,
-		avro.AvroPrimitiveType_Int:     arrow.PrimitiveTypes.Uint32,
-		avro.AvroPrimitiveType_Long:    arrow.PrimitiveTypes.Uint64,
+		avro.AvroPrimitiveType_Int:     arrow.PrimitiveTypes.Int32,
+		avro.AvroPrimitiveType_Long:    arrow.PrimitiveTypes.Int64,
 		avro.AvroPrimitiveType_Float:   arrow.PrimitiveTypes.Float32,
 		avro.AvroPrimitiveType_Double:  arrow.PrimitiveTypes.Float64,
 		avro.AvroPrimitiveType_String:  arrow.BinaryTypes.String,
@@ -25,8 +25,8 @@ var (
 		avro.AvroLogicalType_Duration:        arrow.FixedWidthTypes.Duration_ms,
 		avro.AvroLogicalType_TimeMillis:      arrow.FixedWidthTypes.Time32ms,
 		avro.AvroLogicalType_TimeMicros:      arrow.FixedWidthTypes.Time64us,
-		avro.AvroLogicalType_TimestampMillis: arrow.FixedWidthTypes.Timestamp_ms,
-		avro.AvroLogicalType_TimestampMicros: arrow.FixedWidthTypes.Timestamp_us,
+		avro.AvroLogicalType_TimestampMillis: TimestampMillis,
+		avro.AvroLogicalType_TimestampMicros: TimestampMicros,
 		// avro.AvroLogicalType_Decimal doesn't have direct mapping rule
 	}
 )
@@ -94,7 +94,7 @@ func avroTypeToArrowType(t avro.AvroType) (arrow.DataType, error) {
 		if err != nil {
 			return nil, err
 		}
-		return arrow.ListOf(itemType), nil
+		return arrow.ListOfNonNullable(itemType), nil
 	}
 
 	if t.MapsType != nil {

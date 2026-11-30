@@ -3,174 +3,68 @@ package schema
 import (
 	"fmt"
 
-	"github.com/apache/arrow/go/arrow"
-	"github.com/xitongsys/parquet-go/common"
-	"github.com/xitongsys/parquet-go/parquet"
-	"github.com/xitongsys/parquet-go/schema"
+	"github.com/apache/arrow-go/v18/arrow"
+	"github.com/apache/arrow-go/v18/parquet"
+	"github.com/apache/arrow-go/v18/parquet/pqarrow"
+	parquetSchema "github.com/apache/arrow-go/v18/parquet/schema"
 )
-
-// parquetTypes is a pair of parquet physical type and optional converted type.
-type parquetTypes struct {
-	t  *parquet.Type
-	ct *parquet.ConvertedType
-}
 
 var (
-	arrowToParquetType = map[arrow.DataType]parquetTypes{
-		arrow.FixedWidthTypes.Boolean: {t: parquet.TypePtr(parquet.Type_BOOLEAN)},
-		arrow.PrimitiveTypes.Uint32:   {t: parquet.TypePtr(parquet.Type_INT32)},
-		arrow.PrimitiveTypes.Uint64:   {t: parquet.TypePtr(parquet.Type_INT64)},
-		arrow.PrimitiveTypes.Float32:  {t: parquet.TypePtr(parquet.Type_FLOAT)},
-		arrow.PrimitiveTypes.Float64:  {t: parquet.TypePtr(parquet.Type_DOUBLE)},
-		arrow.BinaryTypes.Binary:      {t: parquet.TypePtr(parquet.Type_BYTE_ARRAY)},
-		arrow.BinaryTypes.String: {
-			t:  parquet.TypePtr(parquet.Type_BYTE_ARRAY),
-			ct: parquet.ConvertedTypePtr(parquet.ConvertedType_UTF8),
-		},
-		arrow.FixedWidthTypes.Date32: {
-			t:  parquet.TypePtr(parquet.Type_INT32),
-			ct: parquet.ConvertedTypePtr(parquet.ConvertedType_DATE),
-		},
-		arrow.FixedWidthTypes.Time32ms: {
-			t:  parquet.TypePtr(parquet.Type_INT32),
-			ct: parquet.ConvertedTypePtr(parquet.ConvertedType_TIME_MILLIS),
-		},
-		arrow.FixedWidthTypes.Time64us: {
-			t:  parquet.TypePtr(parquet.Type_INT64),
-			ct: parquet.ConvertedTypePtr(parquet.ConvertedType_TIME_MICROS),
-		},
-		arrow.FixedWidthTypes.Timestamp_ms: {
-			t:  parquet.TypePtr(parquet.Type_INT64),
-			ct: parquet.ConvertedTypePtr(parquet.ConvertedType_TIMESTAMP_MILLIS),
-		},
-		arrow.FixedWidthTypes.Timestamp_us: {
-			t:  parquet.TypePtr(parquet.Type_INT64),
-			ct: parquet.ConvertedTypePtr(parquet.ConvertedType_TIMESTAMP_MICROS),
-		},
+	// parquetPrimitiveTypes is the set of arrow types written as parquet primitive columns.
+	parquetPrimitiveTypes = map[arrow.DataType]struct{}{
+		arrow.FixedWidthTypes.Boolean:  {},
+		arrow.PrimitiveTypes.Int32:     {},
+		arrow.PrimitiveTypes.Int64:     {},
+		arrow.PrimitiveTypes.Float32:   {},
+		arrow.PrimitiveTypes.Float64:   {},
+		arrow.BinaryTypes.Binary:       {},
+		arrow.BinaryTypes.String:       {},
+		arrow.FixedWidthTypes.Date32:   {},
+		arrow.FixedWidthTypes.Time32ms: {},
+		arrow.FixedWidthTypes.Time64us: {},
+		TimestampMillis:                {},
+		TimestampMicros:                {},
 	}
 )
 
-// NewSchemaHandlerFromArrow converts intermediate schema to parquet-go schema handler.
-func NewSchemaHandlerFromArrow(s IntermediateSchema) (*schema.SchemaHandler, error) {
-	elems := make([]*parquet.SchemaElement, 0)
-	tags := make([]*common.Tag, 0)
+// NewParquetWriterProperties returns parquet writer properties for the intermediate schema with given options.
+func NewParquetWriterProperties(s IntermediateSchema, opts ...parquet.WriterProperty) *parquet.WriterProperties {
+	return parquet.NewWriterProperties(append([]parquet.WriterProperty{parquet.WithRootName(s.Name)}, opts...)...)
+}
 
-	// record
-	numChildren := int32(len(s.ArrowSchema.Fields()))
-	rootElem := &parquet.SchemaElement{
-		Name:           s.Name,
-		NumChildren:    &numChildren,
-		RepetitionType: parquet.FieldRepetitionTypePtr(parquet.FieldRepetitionType_REQUIRED),
-	}
-	rootTag := common.Tag{
-		ExName: rootElem.GetName(),
-		InName: common.HeadToUpper(rootElem.GetName()),
-		Type:   "", // empty string indicates record type
-	}
-	elems = append(elems, rootElem)
-	tags = append(tags, &rootTag)
-
-	// fields under the record
-	for _, child := range s.ArrowSchema.Fields() {
-		e, tag, err := arrowFieldToParquetSchemaInfo(child)
-		if err != nil {
+// NewParquetSchemaFromArrow converts intermediate schema to parquet schema.
+func NewParquetSchemaFromArrow(s IntermediateSchema, props *parquet.WriterProperties) (*parquetSchema.Schema, error) {
+	for _, f := range s.ArrowSchema.Fields() {
+		if err := validateArrowFieldForParquet(f); err != nil {
 			return nil, err
 		}
-		elems = append(elems, e...)
-		tags = append(tags, tag...)
 	}
 
-	sh := schema.NewSchemaHandlerFromSchemaList(elems)
+	ps, err := pqarrow.ToParquet(s.ArrowSchema, props, pqarrow.DefaultWriterProps())
+	if err != nil {
+		return nil, fmt.Errorf("%v: %w", err, ErrUnconvertibleSchema)
+	}
 
-	// NOTE parquet-go erases tag info used to write files by NewSchemaHandlerFromSchemaList()
-	// So rewrite it here, like json implementation in parquet-go
-	sh.Infos = tags
-
-	return sh, nil
+	return ps, nil
 }
 
-func arrowFieldToParquetSchemaInfo(f arrow.Field) ([]*parquet.SchemaElement, []*common.Tag, error) {
-	// primitive and logical types
-	if tns, ok := arrowToParquetType[f.Type]; ok {
-		e := &parquet.SchemaElement{
-			Type:           tns.t,
-			Name:           f.Name,
-			ConvertedType:  tns.ct,
-			RepetitionType: arrowNullableToParquetRepetitionType(f.Nullable),
-		}
-		tag := &common.Tag{
-			ExName: e.GetName(),
-			InName: common.HeadToUpper(e.GetName()),
-			Type:   tns.t.String(),
-		}
-		return []*parquet.SchemaElement{e}, []*common.Tag{tag}, nil
+func validateArrowFieldForParquet(f arrow.Field) error {
+	if _, ok := parquetPrimitiveTypes[f.Type]; ok {
+		return nil
 	}
 
-	// nested types
-	if f.Type.ID() == arrow.STRUCT {
-		if st, ok := f.Type.(*arrow.StructType); ok {
-			elems := make([]*parquet.SchemaElement, 0)
-			tags := make([]*common.Tag, 0)
-
-			// record
-			numChildren := int32(len(st.Fields()))
-			rootElem := &parquet.SchemaElement{
-				Name:           f.Name,
-				NumChildren:    &numChildren,
-				RepetitionType: arrowNullableToParquetRepetitionType(f.Nullable),
+	switch t := f.Type.(type) {
+	case *arrow.StructType:
+		for _, child := range t.Fields() {
+			if err := validateArrowFieldForParquet(child); err != nil {
+				return err
 			}
-			rootTag := common.Tag{
-				ExName: rootElem.GetName(),
-				InName: common.HeadToUpper(rootElem.GetName()),
-				Type:   "", // empty string indicates record type
-			}
-			elems = append(elems, rootElem)
-			tags = append(tags, &rootTag)
-
-			// fields under the record
-			for _, child := range st.Fields() {
-				e, tag, err := arrowFieldToParquetSchemaInfo(child)
-				if err != nil {
-					return nil, nil, err
-				}
-				elems = append(elems, e...)
-				tags = append(tags, tag...)
-			}
-
-			return elems, tags, nil
 		}
+		return nil
+
+	case *arrow.ListType:
+		return validateArrowFieldForParquet(t.ElemField())
 	}
 
-	// list
-	if f.Type.ID() == arrow.LIST {
-		if lt, ok := f.Type.(*arrow.ListType); ok {
-			item := arrow.Field{
-				Name: f.Name,
-				Type: lt.Elem(),
-			}
-
-			elems, tags, err := arrowFieldToParquetSchemaInfo(item)
-			if err != nil {
-				return nil, nil, err
-			}
-			if len(elems) == 0 || len(tags) == 0 {
-				return nil, nil, fmt.Errorf("empty array %v: %w", lt, ErrUnconvertibleSchema)
-			}
-
-			// Mark item type is repeated
-			elems[0].RepetitionType = parquet.FieldRepetitionTypePtr(parquet.FieldRepetitionType_REPEATED)
-
-			return elems, tags, nil
-		}
-	}
-
-	return nil, nil, fmt.Errorf("unsupported arrow schema %v: %w", f, ErrUnconvertibleSchema)
-}
-
-func arrowNullableToParquetRepetitionType(nullable bool) *parquet.FieldRepetitionType {
-	if nullable {
-		return parquet.FieldRepetitionTypePtr(parquet.FieldRepetitionType_OPTIONAL)
-	} else {
-		return parquet.FieldRepetitionTypePtr(parquet.FieldRepetitionType_REQUIRED)
-	}
+	return fmt.Errorf("unsupported arrow schema %v: %w", f, ErrUnconvertibleSchema)
 }
